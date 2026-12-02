@@ -12,10 +12,10 @@ on:
         type: string
         default: '1af7c4cd09559dc87c0d227d155fd158caec7de3'
       variant:
-        description: Boot experiment (007B) or unchanged original (baseline)
+        description: 007C profiled boot, 007B reference, or original baseline
         type: choice
-        options: ['007B', 'baseline']
-        default: '007B'
+        options: ['007C', '007B', 'baseline']
+        default: '007C'
 permissions:
   contents: read
   actions: read
@@ -31,7 +31,7 @@ jobs:
       NX_PIN: 650e14ef109fb0d39bd68ba8d7af61fe459265b8
       MESA_PIN: d4a00ea0ab3f59afb967cc5d779e4263d237bd77
       SOURCE_REF: ${{ inputs.source_ref || '1af7c4cd09559dc87c0d227d155fd158caec7de3' }}
-      TT_VARIANT: ${{ inputs.variant || '007B' }}
+      TT_VARIANT: ${{ inputs.variant || '007C' }}
     steps:
       - name: Require immutable public source revision
         shell: bash
@@ -65,11 +65,14 @@ jobs:
           grep -F 'mesa-switch-masseffect.patch' private-work/mesa/SOURCE.txt
           (cd private-work/mesa && sha256sum -c SHA256SUMS)
       - name: Apply private 007B constructor initialization experiment
-        if: env.TT_VARIANT == '007B'
+        if: env.TT_VARIANT != 'baseline'
         shell: bash
         run: |
           set -euo pipefail
           python3 private-input/diagnostics/patch_007b.py private-work/generated/default
+      - name: Guard unbound post-logo update
+        if: env.TT_VARIANT == '007C'
+        run: python3 private-input/diagnostics/patch_007c.py private-work/generated/default
       - name: Prepare pinned Horizon SDK
         shell: bash
         run: |
@@ -84,6 +87,9 @@ jobs:
           python3 "$candidate/tools/fetch_thirdparty.py"
           python3 port/scripts/switch/prepare_sdk.py "$candidate"
           test -z "$(git -C "$candidate" status --porcelain --untracked-files=no)"
+      - name: Enable development profiling and line tables
+        if: env.TT_VARIANT == '007C'
+        run: python3 private-input/diagnostics/profile_007c.py private-work/sdk-source/sdk/src/ui/switch_perf.cpp port/scripts/switch/game/CMakeLists.txt
       - name: Prepare and check matching ARM64 toolchain
         shell: bash
         run: |
@@ -101,6 +107,22 @@ jobs:
               devkitA64/bin/aarch64-none-elf-nm -g --defined-only /mesa/opt/devkitpro/portlibs/switch/lib/libvulkan.a > /tmp/nvk-symbols
               grep -E " [BD] nvk_switch_draw$" /tmp/nvk-symbols
             '
+      - name: Symbolize previous 007B crash against retained ELF and NRO
+        if: env.TT_VARIANT == '007C'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p private-work/previous-elf private-work/previous-nro
+          if gh run download 46817961701 --repo "$GITHUB_REPOSITORY" --name tt-tegra-game-symbols-private --dir private-work/previous-elf && gh run download 46817961701 --repo "$GITHUB_REPOSITORY" --name tt-tegra-game-private --dir private-work/previous-nro; then
+            docker run --rm -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" --entrypoint /bin/bash tt-private-build:local -c '
+              set -euo pipefail
+              python3 private-input/diagnostics/resolve_007b.py private-work/previous-elf private-work/previous-nro
+            '
+          else
+            echo "::warning::Previous artifacts expired or unavailable; guest source mapping remains provisional"
+          fi
       - name: Compile and link actual game privately
         shell: bash
         run: |
