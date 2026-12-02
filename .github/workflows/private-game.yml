@@ -11,6 +11,11 @@ on:
         required: true
         type: string
         default: '1af7c4cd09559dc87c0d227d155fd158caec7de3'
+      variant:
+        description: Boot experiment (007B) or unchanged original (baseline)
+        type: choice
+        options: ['007B', 'baseline']
+        default: '007B'
 permissions:
   contents: read
   actions: read
@@ -26,6 +31,7 @@ jobs:
       NX_PIN: 650e14ef109fb0d39bd68ba8d7af61fe459265b8
       MESA_PIN: d4a00ea0ab3f59afb967cc5d779e4263d237bd77
       SOURCE_REF: ${{ inputs.source_ref || '1af7c4cd09559dc87c0d227d155fd158caec7de3' }}
+      TT_VARIANT: ${{ inputs.variant || '007B' }}
     steps:
       - name: Require immutable public source revision
         shell: bash
@@ -58,6 +64,12 @@ jobs:
           grep -F "$MESA_PIN" private-work/mesa/SOURCE.txt
           grep -F 'mesa-switch-masseffect.patch' private-work/mesa/SOURCE.txt
           (cd private-work/mesa && sha256sum -c SHA256SUMS)
+      - name: Apply private 007B constructor initialization experiment
+        if: env.TT_VARIANT == '007B'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 private-input/diagnostics/patch_007b.py private-work/generated/default
       - name: Prepare pinned Horizon SDK
         shell: bash
         run: |
@@ -115,7 +127,7 @@ jobs:
               echo "TT_GAME PASS private-arm64-link"
             ' _ "$work"
       - name: Retrieve original 007A baseline NRO for exact code comparison
-        if: env.SOURCE_REF == '1af7c4cd09559dc87c0d227d155fd158caec7de3'
+        if: env.TT_VARIANT == 'baseline' && env.SOURCE_REF == '1af7c4cd09559dc87c0d227d155fd158caec7de3'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -131,13 +143,17 @@ jobs:
           set -euo pipefail
           work="$GITHUB_WORKSPACE/private-work"
           mkdir -p "$work/diagnostics"
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
-            --entrypoint /bin/bash tt-private-build:local -c '
-              set -euo pipefail
-              work="$1"
-              python3 private-input/diagnostics/symbolize.py "$work" "$2" | tee "$work/diagnostics/007A-symbols.txt"
-            ' _ "$work" "$SOURCE_REF"
+          if [[ "$TT_VARIANT" == baseline ]]; then
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+              -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
+              --entrypoint /bin/bash tt-private-build:local -c '
+                set -euo pipefail
+                work="$1"
+                python3 private-input/diagnostics/symbolize.py "$work" "$2" | tee "$work/diagnostics/007A-symbols.txt"
+              ' _ "$work" "$SOURCE_REF"
+          fi
+          printf '%s\n' "$TT_VARIANT" > "$work/diagnostics/variant.txt"
+          printf '%s\n' "$GITHUB_SHA" > "$work/diagnostics/build-revision.txt"
           sha256sum "$work/build/tt-tegra-game.nro" > "$work/diagnostics/nro-sha256.txt"
           printf '%s\n' "$SOURCE_REF" > "$work/diagnostics/source-ref.txt"
       - name: Upload private matching ELF and diagnostics
