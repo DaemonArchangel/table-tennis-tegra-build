@@ -1,6 +1,9 @@
 # Private repository only. No public release artifacts.
 name: Private Table Tennis ARM64
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/private-game.yml', 'diagnostics/**']
   workflow_dispatch:
     inputs:
       source_ref:
@@ -10,6 +13,7 @@ on:
         default: '1af7c4cd09559dc87c0d227d155fd158caec7de3'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: private-table-tennis
   cancel-in-progress: false
@@ -21,7 +25,7 @@ jobs:
     env:
       NX_PIN: 650e14ef109fb0d39bd68ba8d7af61fe459265b8
       MESA_PIN: d4a00ea0ab3f59afb967cc5d779e4263d237bd77
-      SOURCE_REF: ${{ inputs.source_ref }}
+      SOURCE_REF: ${{ inputs.source_ref || '1af7c4cd09559dc87c0d227d155fd158caec7de3' }}
     steps:
       - name: Require immutable public source revision
         shell: bash
@@ -35,7 +39,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: DaemonArchangel/table-tennis-tegra
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ env.SOURCE_REF }}
           path: port
           persist-credentials: false
       - name: Validate and extract authorized input archives
@@ -110,6 +114,42 @@ jobs:
               grep -E "^0000000000000000 T _start$" "$work/elf-symbols.txt"
               echo "TT_GAME PASS private-arm64-link"
             ' _ "$work"
+      - name: Retrieve original 007A baseline NRO for exact code comparison
+        if: env.SOURCE_REF == '1af7c4cd09559dc87c0d227d155fd158caec7de3'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p private-work/original
+          if ! gh run download 46807085875 --repo "$GITHUB_REPOSITORY" --name tt-tegra-game-private --dir private-work/original; then
+            echo "::warning::Original artifact unavailable; symbol comparison cannot be verified"
+          fi
+      - name: Preserve and symbolize private crash diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$GITHUB_WORKSPACE/private-work"
+          mkdir -p "$work/diagnostics"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
+            --entrypoint /bin/bash tt-private-build:local -c '
+              set -euo pipefail
+              work="$1"
+              python3 private-input/diagnostics/symbolize.py "$work" "$2" | tee "$work/diagnostics/007A-symbols.txt"
+            ' _ "$work" "$SOURCE_REF"
+          sha256sum "$work/build/tt-tegra-game.nro" > "$work/diagnostics/nro-sha256.txt"
+          printf '%s\n' "$SOURCE_REF" > "$work/diagnostics/source-ref.txt"
+      - name: Upload private matching ELF and diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: tt-tegra-game-symbols-private
+          path: |
+            private-work/build/tt-tegra-game
+            private-work/elf-symbols.txt
+            private-work/diagnostics/
+          if-no-files-found: error
+          retention-days: 14
       - name: Downloadable private NRO
         uses: actions/upload-artifact@v4
         with:
