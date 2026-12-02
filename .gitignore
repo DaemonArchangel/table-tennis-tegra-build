@@ -1,0 +1,7 @@
+/private-work/
+/build/
+*.nro
+*.elf
+*.xex
+*.iso
+/game_root/
