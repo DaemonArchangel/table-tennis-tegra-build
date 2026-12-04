@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Build-separated, no-flag graphics workload tests on the pinned SDK.
+008D: guest video mode 960x540 only; physical presenter remains unchanged.
+008E: request the existing interlocked EDRAM backend, with normal capability
+fallback. Never bypass transfers in the host-render-target implementation.
+Both derive from 008B, with regular primary submission scheduling restored.
+"""
+from pathlib import Path
+import sys
+
+def one(s, old, new):
+    if s.count(old) != 1:
+        raise ValueError("Unexpected 008D/E anchor: " + old[:120])
+    return s.replace(old, new, 1)
+
+sdk = Path(sys.argv[1])
+variant = sys.argv[2]
+if variant not in ("008D", "008E"):
+    raise ValueError("invalid graphics variant")
+
+# Explicitly disable the unsuccessful batching experiment in both builds;
+# old flag files cannot contaminate either result.
+p = sdk / "src/ui/switch_perf.cpp"
+s = p.read_text()
+s = one(s, """bool TtBatchPrimaryEnabled() {
+  static const bool enabled = [] {
+    const auto path = std::string(RexSwitchLogDir()) + "tt_batch_primary.flag";
+    FILE* f = std::fopen(path.c_str(), "r");
+    const bool enabled = f != nullptr;
+    if (f) std::fclose(f);
+    g_tt_batch_mode.store(enabled ? 1 : 0, std::memory_order_relaxed);
+    return enabled;
+  }();
+  return enabled;
+}""", """bool TtBatchPrimaryEnabled() {
+  g_tt_batch_mode.store(0, std::memory_order_relaxed);
+  return false;
+}""")
+p.write_text(s)
+
+if variant == "008D":
+    p = sdk / "src/kernel/xboxkrnl/xboxkrnl_video.cpp"
+    s = p.read_text()
+    # Force only the guest's reported video mode, through the two common
+    # getters; this also covers all exported video-mode and flags queries.
+    # Preserve refresh rate, aspect computation and actual display dimensions.
+    s = one(s, "return uint32_t(std::clamp(configured_width, 640, 0x0FFF));",
+            "(void)configured_width;\n  return 960;")
+    s = one(s, "return uint32_t(std::clamp(configured_height, 480, 0x0FFF));",
+            "(void)configured_height;\n  return 540;")
+    s = one(s, "  float refresh_rate_hz = GetConfiguredVideoModeRefreshRate();",
+            """  float refresh_rate_hz = GetConfiguredVideoModeRefreshRate();
+  static std::atomic<bool> tt_mode_reported{false};
+  if (!tt_mode_reported.exchange(true)) {
+    REXKRNL_WARN("TT_008D development guest video mode {}x{} @ {} Hz; host display unchanged",
+                 display_width, display_height, refresh_rate_hz);
+  }""")
+    p.write_text(s)
+else:
+    p = sdk / "src/graphics/vulkan/render_target_cache.cpp"
+    s = p.read_text()
+    s = one(s, '  if (REXCVAR_GET(render_target_path_vulkan) == "fsi") {',
+            '  if (fsi_path_supported) {')
+    s = one(s, "  // Format support.\n", """  REXGPU_WARN("TT_008E EDRAM path={} supported={}",
+              path_ == Path::kPixelShaderInterlock ? "interlock" : "host-target-fallback",
+              fsi_path_supported);
+
+  // Format support.
+""")
+    p.write_text(s)
+print("TT_GAME PASS", variant, "graphics workload patch; primary batching disabled")
