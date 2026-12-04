@@ -1,5 +1,6 @@
-# Private repository only. No public release artifacts.
-name: Private Table Tennis ARM64
+# Hosted ARM64 development build. Public compilation is permitted by maintainer.
+# Public binary/symbol artifact publication requires explicit dispatch opt-in.
+name: Table Tennis ARM64
 on:
   push:
     branches: [main]
@@ -16,15 +17,19 @@ on:
         type: choice
         options: ['008B', '008A', '007D', '007C', '007B', 'baseline']
         default: '008B'
+      publish_build_artifacts:
+        description: 'Publish NRO and ELF artifacts (publicly downloadable if repository is public; enable only with redistribution rights)'
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: private-table-tennis
+  group: table-tennis-arm64
   cancel-in-progress: false
 jobs:
   build:
-    if: github.event.repository.private == true && github.repository == 'DaemonArchangel/table-tennis-tegra-build'
+    if: github.repository == 'DaemonArchangel/table-tennis-tegra-build'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
@@ -54,8 +59,8 @@ jobs:
           set -euo pipefail
           test "$(git -C port rev-parse HEAD)" = "$SOURCE_REF"
           mkdir -p private-work/generated private-work/mesa
-          test -s private-input/generated.zip || { echo "Add generated.zip to this private repository first"; exit 1; }
-          test -s private-input/tt-nvk-sdk.zip || { echo "Add tt-nvk-sdk.zip to this private repository first"; exit 1; }
+          test -s private-input/generated.zip || { echo "Add the authorized generated.zip build input first"; exit 1; }
+          test -s private-input/tt-nvk-sdk.zip || { echo "Add tt-nvk-sdk.zip build input first"; exit 1; }
           echo "3397c226f1af85f591ed73c5c75452b263de4fe7d8707a50eda1f1e613d160c9  private-input/generated.zip" | sha256sum -c -
           python3 port/scripts/switch/private_archive.py private-input/generated.zip private-work/generated
           # Only trusted game-free artifact from the successful public smoke job.
@@ -117,7 +122,7 @@ jobs:
               grep -E " [BD] nvk_switch_draw$" /tmp/nvk-symbols
             '
       - name: Symbolize previous 007B crash against retained ELF and NRO
-        if: env.TT_VARIANT == '007C' || env.TT_VARIANT == '007D' || env.TT_VARIANT == '008A' || env.TT_VARIANT == '008B'
+        if: github.event.repository.private == true && (env.TT_VARIANT == '007C' || env.TT_VARIANT == '007D' || env.TT_VARIANT == '008A' || env.TT_VARIANT == '008B')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -133,7 +138,7 @@ jobs:
             echo "::warning::Previous artifacts expired or unavailable; guest source mapping remains provisional"
           fi
       - name: Resolve 007C crash and CPU hotspot from retained artifacts
-        if: env.TT_VARIANT == '007D'
+        if: github.event.repository.private == true && env.TT_VARIANT == '007D'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -147,7 +152,7 @@ jobs:
             python3 private-input/diagnostics/resolve_007c.py private-work/007c-elf private-work/007c-nro
           ' | tee private-work/diagnostics/007C-symbols.txt
       - name: Resolve 007D measured hotspots against retained executable
-        if: env.TT_VARIANT == '008A'
+        if: github.event.repository.private == true && env.TT_VARIANT == '008A'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -162,13 +167,13 @@ jobs:
           else
             echo "::warning::007D artifacts unavailable; 007C verified mapping remains the prior reference"
           fi
-      - name: Compile and link actual game privately
+      - name: Compile and link ARM64 game
         shell: bash
         run: |
           set -euo pipefail
           work="$GITHUB_WORKSPACE/private-work"
-          # This runner is hosted and isolated from the public repo. Do not publish
-          # any generated source, private output or logs to the public project.
+          # Disposable hosted runner; public CI logs are visible. Do not upload
+          # generated source archives or raw runtime logs as build artifacts.
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e DEVKITPRO=/opt/devkitpro \
             -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
             --entrypoint /bin/bash tt-private-build:local -c '
@@ -188,7 +193,7 @@ jobs:
               echo "TT_GAME PASS private-arm64-link"
             ' _ "$work"
       - name: Retrieve original 007A baseline NRO for exact code comparison
-        if: env.TT_VARIANT == 'baseline' && env.SOURCE_REF == '1af7c4cd09559dc87c0d227d155fd158caec7de3'
+        if: github.event.repository.private == true && env.TT_VARIANT == 'baseline' && env.SOURCE_REF == '1af7c4cd09559dc87c0d227d155fd158caec7de3'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -198,13 +203,15 @@ jobs:
           if ! gh run download 46807085875 --repo "$GITHUB_REPOSITORY" --name tt-tegra-game-private --dir private-work/original; then
             echo "::warning::Original artifact unavailable; symbol comparison cannot be verified"
           fi
-      - name: Preserve and symbolize private crash diagnostics
+      - name: Record build provenance and optional private crash diagnostics
+        env:
+          TT_REPO_PRIVATE: ${{ github.event.repository.private }}
         shell: bash
         run: |
           set -euo pipefail
           work="$GITHUB_WORKSPACE/private-work"
           mkdir -p "$work/diagnostics"
-          if [[ "$TT_VARIANT" == baseline ]]; then
+          if [[ "$TT_VARIANT" == baseline && "$TT_REPO_PRIVATE" == true ]]; then
             docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
               -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
               --entrypoint /bin/bash tt-private-build:local -c '
@@ -217,7 +224,8 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" > "$work/diagnostics/build-revision.txt"
           sha256sum "$work/build/tt-tegra-game.nro" > "$work/diagnostics/nro-sha256.txt"
           printf '%s\n' "$SOURCE_REF" > "$work/diagnostics/source-ref.txt"
-      - name: Upload private matching ELF and diagnostics
+      - name: Upload matching ELF and diagnostics (authorized publication)
+        if: github.event.repository.private == true || (github.event_name == 'workflow_dispatch' && inputs.publish_build_artifacts == true)
         uses: actions/upload-artifact@v4
         with:
           name: tt-tegra-game-symbols-private
@@ -227,7 +235,8 @@ jobs:
             private-work/diagnostics/
           if-no-files-found: error
           retention-days: 14
-      - name: Downloadable private NRO
+      - name: Upload downloadable NRO (authorized publication)
+        if: github.event.repository.private == true || (github.event_name == 'workflow_dispatch' && inputs.publish_build_artifacts == true)
         uses: actions/upload-artifact@v4
         with:
           name: tt-tegra-game-private
