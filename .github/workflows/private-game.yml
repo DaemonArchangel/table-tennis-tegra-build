@@ -1,5 +1,6 @@
 # Hosted ARM64 development build. Public compilation is permitted by maintainer.
-# Public binary/symbol artifact publication requires explicit dispatch opt-in.
+# Every successful game build must upload a downloadable NRO and matching ELF.
+# On this public repository, build artifacts are publicly accessible.
 name: Table Tennis ARM64
 on:
   push:
@@ -17,10 +18,6 @@ on:
         type: choice
         options: ['008B', '008A', '007D', '007C', '007B', 'baseline']
         default: '008B'
-      publish_build_artifacts:
-        description: 'Publish NRO and ELF artifacts (publicly downloadable if repository is public; enable only with redistribution rights)'
-        type: boolean
-        default: false
 permissions:
   contents: read
   actions: read
@@ -224,8 +221,17 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" > "$work/diagnostics/build-revision.txt"
           sha256sum "$work/build/tt-tegra-game.nro" > "$work/diagnostics/nro-sha256.txt"
           printf '%s\n' "$SOURCE_REF" > "$work/diagnostics/source-ref.txt"
-      - name: Upload matching ELF and diagnostics (authorized publication)
-        if: github.event.repository.private == true || (github.event_name == 'workflow_dispatch' && inputs.publish_build_artifacts == true)
+          python3 -c 'import sys; from pathlib import Path; p = Path(sys.argv[1]); f = p.open("rb"); f.seek(16); sys.exit(0 if f.read(4) == b"NRO0" else "Invalid NRO header")' "$work/build/tt-tegra-game.nro"
+      - name: Upload mandatory downloadable NRO
+        id: nro_artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tt-tegra-game-private
+          path: private-work/build/tt-tegra-game.nro
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload matching ELF and diagnostics
+        id: symbol_artifact
         uses: actions/upload-artifact@v4
         with:
           name: tt-tegra-game-symbols-private
@@ -235,11 +241,18 @@ jobs:
             private-work/diagnostics/
           if-no-files-found: error
           retention-days: 14
-      - name: Upload downloadable NRO (authorized publication)
-        if: github.event.repository.private == true || (github.event_name == 'workflow_dispatch' && inputs.publish_build_artifacts == true)
-        uses: actions/upload-artifact@v4
-        with:
-          name: tt-tegra-game-private
-          path: private-work/build/tt-tegra-game.nro
-          if-no-files-found: error
-          retention-days: 3
+      - name: Enforce downloadable build contract
+        shell: bash
+        env:
+          NRO_ID: ${{ steps.nro_artifact.outputs.artifact-id }}
+          NRO_URL: ${{ steps.nro_artifact.outputs.artifact-url }}
+          ELF_ID: ${{ steps.symbol_artifact.outputs.artifact-id }}
+          ELF_URL: ${{ steps.symbol_artifact.outputs.artifact-url }}
+        run: |
+          set -euo pipefail
+          [[ "$NRO_ID" =~ ^[0-9]+$ ]]
+          [[ "$ELF_ID" =~ ^[0-9]+$ ]]
+          test -n "$NRO_URL"
+          test -n "$ELF_URL"
+          printf '## %s downloadable build\n\n- [NRO](%s)\n- [Matching ELF and diagnostics](%s)\n' "$TT_VARIANT" "$NRO_URL" "$ELF_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo 'TT_GAME PASS mandatory-artifacts'
