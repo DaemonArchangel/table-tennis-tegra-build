@@ -14,10 +14,10 @@ on:
         type: string
         default: '1af7c4cd09559dc87c0d227d155fd158caec7de3'
       variant:
-        description: 009A tile state mapping and opt-in timed isolation, 008K bin replay and GPU isolation, 008J graphics gamma path and texture attribution, 008I pitch-specialized EDRAM dumps, 008H Maxwell fragment subtile experiment, 008G GPU workload attribution, 008E interlock EDRAM, 008F host-target fragment barrier experiment, 008D rejected video-mode test, 008C batching, 008B reference, or earlier
+        description: 009B pitch-specialized ownership transfers, 009A tile state mapping and opt-in timed isolation, 008K bin replay and GPU isolation, 008J graphics gamma path and texture attribution, 008I pitch-specialized EDRAM dumps, 008H Maxwell fragment subtile experiment, 008G GPU workload attribution, 008E interlock EDRAM, 008F host-target fragment barrier experiment, 008D rejected video-mode test, 008C batching, 008B reference, or earlier
         type: choice
-        options: ['009A', '008K', '008J', '008I', '008H', '008G', '008E', '008F', '008D', '008C', '008B', '008A', '007D', '007C', '007B', 'baseline']
-        default: '009A'
+        options: ['009B', '009A', '008K', '008J', '008I', '008H', '008G', '008E', '008F', '008D', '008C', '008B', '008A', '007D', '007C', '007B', 'baseline']
+        default: '009B'
 permissions:
   contents: read
   actions: read
@@ -33,7 +33,7 @@ jobs:
       NX_PIN: 650e14ef109fb0d39bd68ba8d7af61fe459265b8
       MESA_PIN: d4a00ea0ab3f59afb967cc5d779e4263d237bd77
       SOURCE_REF: ${{ inputs.source_ref || '1af7c4cd09559dc87c0d227d155fd158caec7de3' }}
-      TT_VARIANT: ${{ inputs.variant || '009A' }}
+      TT_VARIANT: ${{ inputs.variant || '009B' }}
     steps:
       - name: Require immutable public source revision
         shell: bash
@@ -73,10 +73,10 @@ jobs:
           set -euo pipefail
           python3 private-input/diagnostics/patch_007b.py private-work/generated/default
       - name: Guard unbound post-logo update
-        if: env.TT_VARIANT == '007C' || env.TT_VARIANT == '007D' || env.TT_VARIANT == '008A' || env.TT_VARIANT == '008B' || env.TT_VARIANT == '008C' || env.TT_VARIANT == '008D' || env.TT_VARIANT == '008E' || env.TT_VARIANT == '008F' || env.TT_VARIANT == '008G' || env.TT_VARIANT == '008H' || env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A'
+        if: env.TT_VARIANT == '007C' || env.TT_VARIANT == '007D' || env.TT_VARIANT == '008A' || env.TT_VARIANT == '008B' || env.TT_VARIANT == '008C' || env.TT_VARIANT == '008D' || env.TT_VARIANT == '008E' || env.TT_VARIANT == '008F' || env.TT_VARIANT == '008G' || env.TT_VARIANT == '008H' || env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A' || env.TT_VARIANT == '009B'
         run: python3 private-input/diagnostics/patch_007c.py private-work/generated/default
       - name: Apply 007D network lifecycle experiment
-        if: env.TT_VARIANT == '007D' || env.TT_VARIANT == '008A' || env.TT_VARIANT == '008B' || env.TT_VARIANT == '008C' || env.TT_VARIANT == '008D' || env.TT_VARIANT == '008E' || env.TT_VARIANT == '008F' || env.TT_VARIANT == '008G' || env.TT_VARIANT == '008H' || env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A'
+        if: env.TT_VARIANT == '007D' || env.TT_VARIANT == '008A' || env.TT_VARIANT == '008B' || env.TT_VARIANT == '008C' || env.TT_VARIANT == '008D' || env.TT_VARIANT == '008E' || env.TT_VARIANT == '008F' || env.TT_VARIANT == '008G' || env.TT_VARIANT == '008H' || env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A' || env.TT_VARIANT == '009B'
         run: python3 private-input/diagnostics/patch_007d.py private-work/generated/default
       - name: Prepare pinned Horizon SDK
         shell: bash
@@ -93,38 +93,41 @@ jobs:
           python3 port/scripts/switch/prepare_sdk.py "$candidate"
           test -z "$(git -C "$candidate" status --porcelain --untracked-files=no)"
       - name: Enable development profiling and line tables
-        if: env.TT_VARIANT == '007C' || env.TT_VARIANT == '007D' || env.TT_VARIANT == '008A' || env.TT_VARIANT == '008B' || env.TT_VARIANT == '008C' || env.TT_VARIANT == '008D' || env.TT_VARIANT == '008E' || env.TT_VARIANT == '008F' || env.TT_VARIANT == '008G' || env.TT_VARIANT == '008H' || env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A'
+        if: env.TT_VARIANT == '007C' || env.TT_VARIANT == '007D' || env.TT_VARIANT == '008A' || env.TT_VARIANT == '008B' || env.TT_VARIANT == '008C' || env.TT_VARIANT == '008D' || env.TT_VARIANT == '008E' || env.TT_VARIANT == '008F' || env.TT_VARIANT == '008G' || env.TT_VARIANT == '008H' || env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A' || env.TT_VARIANT == '009B'
         run: python3 private-input/diagnostics/profile_007c.py private-work/sdk-source/sdk/src/ui/switch_perf.cpp port/scripts/switch/game/CMakeLists.txt
       - name: Apply 008A native polling experiment and submission measurements
-        if: env.TT_VARIANT == '008A' || env.TT_VARIANT == '008B' || env.TT_VARIANT == '008C' || env.TT_VARIANT == '008D' || env.TT_VARIANT == '008E' || env.TT_VARIANT == '008F' || env.TT_VARIANT == '008G' || env.TT_VARIANT == '008H' || env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A'
+        if: env.TT_VARIANT == '008A' || env.TT_VARIANT == '008B' || env.TT_VARIANT == '008C' || env.TT_VARIANT == '008D' || env.TT_VARIANT == '008E' || env.TT_VARIANT == '008F' || env.TT_VARIANT == '008G' || env.TT_VARIANT == '008H' || env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A' || env.TT_VARIANT == '009B'
         run: python3 private-input/diagnostics/patch_008a.py private-work/generated/default private-work/sdk-source/sdk/src
       - name: Apply 008B sampled GPU timing and fence attribution
-        if: env.TT_VARIANT == '008B' || env.TT_VARIANT == '008C' || env.TT_VARIANT == '008D' || env.TT_VARIANT == '008E' || env.TT_VARIANT == '008F' || env.TT_VARIANT == '008G' || env.TT_VARIANT == '008H' || env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A'
+        if: env.TT_VARIANT == '008B' || env.TT_VARIANT == '008C' || env.TT_VARIANT == '008D' || env.TT_VARIANT == '008E' || env.TT_VARIANT == '008F' || env.TT_VARIANT == '008G' || env.TT_VARIANT == '008H' || env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A' || env.TT_VARIANT == '009B'
         run: python3 private-input/diagnostics/patch_008b.py private-work/sdk-source/sdk
       - name: Force primary batching for 008C controlled hardware experiment
         if: env.TT_VARIANT == '008C'
         run: python3 private-input/diagnostics/patch_008c.py private-work/sdk-source/sdk/src/ui/switch_perf.cpp
       - name: Apply 008D, 008E or 008F graphics workload experiment
-        if: env.TT_VARIANT == '008D' || env.TT_VARIANT == '008E' || env.TT_VARIANT == '008F' || env.TT_VARIANT == '008G' || env.TT_VARIANT == '008H' || env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A'
-        run: python3 private-input/diagnostics/patch_008de.py private-work/sdk-source/sdk "$([[ "$TT_VARIANT" == 008G || "$TT_VARIANT" == 008H || "$TT_VARIANT" == 008I || "$TT_VARIANT" == 008J || "$TT_VARIANT" == 008K || "$TT_VARIANT" == 009A ]] && echo 008F || echo "$TT_VARIANT")"
+        if: env.TT_VARIANT == '008D' || env.TT_VARIANT == '008E' || env.TT_VARIANT == '008F' || env.TT_VARIANT == '008G' || env.TT_VARIANT == '008H' || env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A' || env.TT_VARIANT == '009B'
+        run: python3 private-input/diagnostics/patch_008de.py private-work/sdk-source/sdk "$([[ "$TT_VARIANT" == 008G || "$TT_VARIANT" == 008H || "$TT_VARIANT" == 008I || "$TT_VARIANT" == 008J || "$TT_VARIANT" == 008K || "$TT_VARIANT" == 009A || "$TT_VARIANT" == 009B ]] && echo 008F || echo "$TT_VARIANT")"
       - name: Apply 008G workload attribution
-        if: env.TT_VARIANT == '008G' || env.TT_VARIANT == '008H' || env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A'
+        if: env.TT_VARIANT == '008G' || env.TT_VARIANT == '008H' || env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A' || env.TT_VARIANT == '009B'
         run: python3 private-input/diagnostics/patch_008g.py private-work/sdk-source/sdk
       - name: Apply 008H Maxwell fragment subtile allocation
         if: env.TT_VARIANT == '008H'
         run: python3 private-input/diagnostics/patch_008h.py private-work/sdk-source/sdk
       - name: Apply 008I pitch-specialized EDRAM dump kernels
-        if: env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A'
+        if: env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A' || env.TT_VARIANT == '009B'
         run: python3 private-input/diagnostics/patch_008i.py private-work/sdk-source/sdk
       - name: Apply 008J graphics gamma and texture attribution
         if: env.TT_VARIANT == '008J'
         run: python3 private-input/diagnostics/patch_008j.py private-work/sdk-source/sdk
       - name: Apply 008K predicated replay and GPU isolation diagnostics
-        if: env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A'
+        if: env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A' || env.TT_VARIANT == '009B'
         run: python3 private-input/diagnostics/patch_008k.py private-work/sdk-source/sdk
       - name: Apply 009A tile state mapping and timed isolation
-        if: env.TT_VARIANT == '009A'
+        if: env.TT_VARIANT == '009A' || env.TT_VARIANT == '009B'
         run: python3 private-input/diagnostics/patch_009a.py private-work/sdk-source/sdk
+      - name: Apply 009B pitch-specialized ownership transfers
+        if: env.TT_VARIANT == '009B'
+        run: python3 private-input/diagnostics/patch_009b.py private-work/sdk-source/sdk
       - name: Prepare and check matching ARM64 toolchain
         shell: bash
         run: |
@@ -143,7 +146,7 @@ jobs:
               grep -E " [BD] nvk_switch_draw$" /tmp/nvk-symbols
             '
       - name: Symbolize previous 007B crash against retained ELF and NRO
-        if: github.event.repository.private == true && (env.TT_VARIANT == '007C' || env.TT_VARIANT == '007D' || env.TT_VARIANT == '008A' || env.TT_VARIANT == '008B' || env.TT_VARIANT == '008C' || env.TT_VARIANT == '008D' || env.TT_VARIANT == '008E' || env.TT_VARIANT == '008F' || env.TT_VARIANT == '008G' || env.TT_VARIANT == '008H' || env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A')
+        if: github.event.repository.private == true && (env.TT_VARIANT == '007C' || env.TT_VARIANT == '007D' || env.TT_VARIANT == '008A' || env.TT_VARIANT == '008B' || env.TT_VARIANT == '008C' || env.TT_VARIANT == '008D' || env.TT_VARIANT == '008E' || env.TT_VARIANT == '008F' || env.TT_VARIANT == '008G' || env.TT_VARIANT == '008H' || env.TT_VARIANT == '008I' || env.TT_VARIANT == '008J' || env.TT_VARIANT == '008K' || env.TT_VARIANT == '009A' || env.TT_VARIANT == '009B')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
