@@ -15,7 +15,7 @@ def one(s, old, new):
 
 sdk = Path(sys.argv[1])
 variant = sys.argv[2]
-if variant not in ("008D", "008E"):
+if variant not in ("008D", "008E", "008F"):
     raise ValueError("invalid graphics variant")
 
 # Explicitly disable the unsuccessful batching experiment in both builds;
@@ -56,7 +56,7 @@ if variant == "008D":
                  display_width, display_height, refresh_rate_hz);
   }""")
     p.write_text(s)
-else:
+elif variant == "008E":
     p = sdk / "src/graphics/vulkan/render_target_cache.cpp"
     s = p.read_text()
     s = one(s, '  if (REXCVAR_GET(render_target_path_vulkan) == "fsi") {',
@@ -67,5 +67,26 @@ else:
 
   // Format support.
 """)
+    p.write_text(s)
+else:
+    # Only change NVK's already-implemented narrow fragment dependency path;
+    # set before Vulkan instance/device creation, without requiring a TOML flag.
+    p = sdk / "src/ui/rex_app.cpp"
+    s = p.read_text()
+    s = one(s, "  OnPreSetup(config_);", """  OnPreSetup(config_);
+#if REX_PLATFORM_SWITCH
+  // The patched NVK driver checks stage/access/layout eligibility before
+  // replacing a full graphics WFI. No Vulkan API barrier is removed.
+  if (::setenv("NVK_SWITCH_FRAG_BARRIER", "1", 1) != 0) {
+    REXLOG_ERROR("TT_008F failed to set NVK fragment barrier mode");
+    return false;
+  }
+  REXLOG_INFO("TT_008F NVK_SWITCH_FRAG_BARRIER=1; host target path");
+#endif""")
+    p.write_text(s)
+    p = sdk / "src/graphics/vulkan/render_target_cache.cpp"
+    s = p.read_text()
+    s = one(s, '  if (REXCVAR_GET(render_target_path_vulkan) == "fsi") {',
+            '  if (false) {  // 008F controlled host-target reference')
     p.write_text(s)
 print("TT_GAME PASS", variant, "graphics workload patch; primary batching disabled")
