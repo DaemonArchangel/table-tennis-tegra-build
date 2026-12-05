@@ -89,4 +89,19 @@ else:
     s = one(s, '  if (REXCVAR_GET(render_target_path_vulkan) == "fsi") {',
             '  if (false) {  // 008F controlled host-target reference')
     p.write_text(s)
+
+    # Calibrate timestamps from the already-linked GM20B NVK driver.
+    # Upstream mesa-switch 7b1eb23106e16a02b78e1bcdd65388062d5dcaaa:
+    # PTIMER uses 31.25MHz units but runs from a 19.2MHz reference.
+    # Restrict to the pinned Switch device and old erroneous 1ns report.
+    p = sdk / "src/graphics/vulkan/command_processor.cpp"
+    s = p.read_text()
+    s = one(s, "        uint32_t count = 0;\n        ifn.vkGetPhysicalDeviceQueueFamilyProperties",
+            """        if (props.vendorID == 0x10DE && props.deviceID == 0x0FE0 &&
+            props.limits.timestampPeriod == 1.0f) {
+          props.limits.timestampPeriod = 31250000.0f / 19200000.0f;
+        }
+        uint32_t count = 0;
+        ifn.vkGetPhysicalDeviceQueueFamilyProperties""")
+    p.write_text(s)
 print("TT_GAME PASS", variant, "graphics workload patch; primary batching disabled")

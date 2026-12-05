@@ -17,7 +17,7 @@ on:
         description: 008E interlock EDRAM, 008F host-target fragment barrier experiment, 008D rejected video-mode test, 008C batching, 008B reference, or earlier
         type: choice
         options: ['008E', '008F', '008D', '008C', '008B', '008A', '007D', '007C', '007B', 'baseline']
-        default: '008E'
+        default: '008F'
 permissions:
   contents: read
   actions: read
@@ -33,7 +33,7 @@ jobs:
       NX_PIN: 650e14ef109fb0d39bd68ba8d7af61fe459265b8
       MESA_PIN: d4a00ea0ab3f59afb967cc5d779e4263d237bd77
       SOURCE_REF: ${{ inputs.source_ref || '1af7c4cd09559dc87c0d227d155fd158caec7de3' }}
-      TT_VARIANT: ${{ inputs.variant || '008E' }}
+      TT_VARIANT: ${{ inputs.variant || '008F' }}
     steps:
       - name: Require immutable public source revision
         shell: bash
